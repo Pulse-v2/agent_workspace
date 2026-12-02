@@ -17,5 +17,7 @@ WORKDIR /app/apps/worker
 ENV NODE_ENV=production
 # The worker runs TypeScript directly with tsx; configuration comes from the
 # environment (see .env.example) and is validated on startup.
+# tsx is started directly (not via `pnpm start`): no Corepack download or pnpm
+# dependency check at boot, and SIGTERM reaches the worker for graceful shutdown.
 USER node
-CMD ["pnpm", "start"]
+CMD ["./node_modules/.bin/tsx", "src/index.ts"]
