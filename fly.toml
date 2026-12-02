@@ -1,0 +1,38 @@
+# Fly.io config for the background worker (apps/worker).
+# The worker serves no HTTP: it polls the Postgres job queue, so there is no
+# [http_service] or [[services]] and the machine must stay running.
+# Secrets (SUPABASE_SERVICE_ROLE_KEY, SUPABASE_DB_URL, optional LLM keys) are set
+# with `fly secrets set` and never stored here.
+
+app = "northstar-worker"
+primary_region = "lhr"
+
+# The worker handles SIGTERM gracefully: stops polling and releases in-flight runs.
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[build]
+  dockerfile = "apps/worker/Dockerfile"
+
+[env]
+  NEXT_PUBLIC_SUPABASE_URL = "https://syzcrhununtcgwteqmoo.supabase.co"
+  # Public anon key (not used by the worker's env schema; kept for parity with .env.example).
+  NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN5emNyaHVudW50Y2d3dGVxbW9vIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMTUwNDEsImV4cCI6MjExMTc5MTA0MX0.7liWt8t20jttKZoI4rQzbjRYsf7VQu20iTblK9h-GFo"
+  LLM_PROVIDER = "demo"
+  DEMO_MODE = "true"
+  LLM_MODEL = "gpt-4o-mini"
+  EMBEDDING_MODEL = "text-embedding-3-small"
+  EMBEDDING_DIMENSIONS = "1536"
+  WORKER_POLL_INTERVAL_MS = "3000"
+  MAX_AGENT_STEPS = "8"
+  MAX_AGENT_DURATION_MS = "300000"
+  MAX_AGENT_COST_USD = "2"
+  MAX_AGENT_RETRIES = "3"
+  MAX_INPUT_TOKENS = "12000"
+  MAX_OUTPUT_TOKENS = "2000"
+  LLM_INPUT_COST_PER_MILLION = "0.15"
+  LLM_OUTPUT_COST_PER_MILLION = "0.60"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
