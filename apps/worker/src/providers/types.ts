@@ -7,9 +7,10 @@ export const agentPlanSchema = z.object({
 export type AgentPlan = z.infer<typeof agentPlanSchema>;
 
 /**
- * Flat shape required by strict structured-output modes (every field present,
- * unused fields null). Tool arguments travel as a JSON string because each tool
- * has its own schema; the engine parses and validates them with that schema.
+ * Provider-neutral action handed to the engine. Tool arguments travel as a JSON
+ * string because each tool has its own schema; the engine parses and validates them
+ * with that schema. The OpenAI provider builds it from a native function call (or the
+ * text answer); the demo provider builds it directly.
  * "approval_request" is informational: whether a tool needs approval is decided
  * by the tool registry, never by the model.
  */

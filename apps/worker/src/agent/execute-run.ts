@@ -346,7 +346,7 @@ async function runAgentLoop(context: {
     try {
       args = JSON.parse(action.argumentsJson);
     } catch {
-      return reject("arguments_json is not valid JSON.");
+      return reject("The tool arguments are not valid JSON.");
     }
     const validation = tool.validateInput(args);
     if (!validation.success) return reject(`Invalid arguments: ${validation.error}`, args);
