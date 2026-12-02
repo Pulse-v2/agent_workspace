@@ -18,7 +18,7 @@ import { getToolRegistry } from "../tools/registry.js";
 import { ToolInputError, type DataReference, type RegisteredTool, type ToolContext } from "../tools/types.js";
 import { AgentError, classifyError, retryDelaySeconds, shouldRetry } from "./errors.js";
 import { estimateCostUsd, exceedsBudget, maxRequestCostUsd } from "./limits.js";
-import { addDataReferences, addEvidence, buildResumeState, type PersistedStep } from "./state.js";
+import { addDataReferences, addEvidence, argumentsPreview, buildResumeState, callKey, type PersistedStep } from "./state.js";
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
@@ -240,14 +240,14 @@ async function runAgentLoop(context: {
   }
   log.info("Agent run started", { provider: provider.name, model: provider.model, resumed, actor_role: actorRole });
 
-  const { evidence, dataReferences, completedSteps } = state;
+  const { evidence, dataReferences, completedSteps, callKeys } = state;
   let toolStepsUsed = state.toolStepsUsed;
   let draft = state.draftAnswer ? { answer: state.draftAnswer, stepId: state.draftStepId } : null;
   const toolContext = (stepId: string, approval?: ToolContext["approval"]): ToolContext => ({
     run, actorRole, stepId, signal, evidence, dataReferences, approval, documentScope,
   });
-  const remember = (tool: RegisteredTool | null, toolName: string, title: string, status: CompletedStep["status"], summary: string) => {
-    completedSteps.push({ tool_name: tool?.name ?? toolName, title, status, summary });
+  const remember = (tool: RegisteredTool | null, toolName: string, title: string, status: CompletedStep["status"], summary: string, input: unknown = null) => {
+    completedSteps.push({ tool_name: tool?.name ?? toolName, title, status, summary, arguments: argumentsPreview(input) });
   };
 
   /** Executes a tool on an already-started (running) step and records the result. */
@@ -258,7 +258,7 @@ async function runAgentLoop(context: {
     } catch (error) {
       if (error instanceof ToolInputError) {
         await failStep(run.id, stepId, error.message);
-        remember(tool, tool.name, tool.title, "failed", `Failed: ${error.message}`);
+        remember(tool, tool.name, tool.title, "failed", `Failed: ${error.message}`, input);
         return;
       }
       const failure = error instanceof AgentError ? error : new AgentError("tool_failed", `The ${tool.name} tool failed.`, true, { cause: error });
@@ -270,7 +270,7 @@ async function runAgentLoop(context: {
     await completeStep(run.id, stepId, output, { toolName: tool.name, summary: { summary: summary.slice(0, 500) }, mergeAsResult: Boolean(approval) });
     addEvidence(evidence, tool.evidenceFrom(output));
     addDataReferences(dataReferences, tool.dataReferencesFrom(output, stepId));
-    remember(tool, tool.name, tool.title, "completed", summary);
+    remember(tool, tool.name, tool.title, "completed", summary, input);
     await checkpoint();
   };
 
@@ -335,9 +335,9 @@ async function runAgentLoop(context: {
   async function handleToolCall(action: Extract<ValidatedAction, { type: "tool_call" }>): Promise<boolean> {
     const tool = registry.get(action.toolName);
     const title = (tool?.title ?? `Unknown tool: ${action.toolName}`).slice(0, 160);
-    const reject = async (error: string, input: unknown = null) => {
+    const reject = async (error: string, input: unknown = null, shownArguments: unknown = input) => {
       await recordRejectedToolCall(run, { title, toolName: action.toolName.slice(0, 80), input, error });
-      remember(tool, action.toolName, title, "failed", `Failed: ${error}`);
+      remember(tool, action.toolName, title, "failed", `Failed: ${error}`, shownArguments);
       return false;
     };
     if (!tool) return reject(`Unknown tool "${action.toolName}". Available tools: ${registry.names().join(", ")}.`);
@@ -346,13 +346,20 @@ async function runAgentLoop(context: {
     try {
       args = JSON.parse(action.argumentsJson);
     } catch {
-      return reject("The tool arguments are not valid JSON.");
+      // Not stored (input stays null), but shown to the model so it can see what to fix.
+      return reject("The tool arguments are not valid JSON.", null, action.argumentsJson);
     }
     const validation = tool.validateInput(args);
     if (!validation.success) return reject(`Invalid arguments: ${validation.error}`, args);
     if (!tool.allowedRoles.includes(actorRole!)) {
       return reject(`The run creator's role (${actorRole}) is not permitted to use ${tool.name}.`, validation.data);
     }
+    // An identical call would return the same result and only spend the step budget.
+    const key = callKey(tool.name, validation.data);
+    if (callKeys.has(key)) {
+      return reject("This call repeats an earlier call with identical arguments. Use that earlier result, change the arguments, or give the final answer.", validation.data);
+    }
+    callKeys.add(key);
 
     // Approval is decided by the registry, never by the model's choice of action type.
     if (tool.requiresApproval) {
@@ -386,12 +393,12 @@ async function runAgentLoop(context: {
     const validation = tool.validateInput(step.input_json);
     if (!validation.success) {
       await failStep(run.id, step.id, `The approved input failed revalidation (${validation.error}); the action was not executed.`);
-      remember(tool, tool.name, step.title, "failed", "Failed: the approved input failed revalidation.");
+      remember(tool, tool.name, step.title, "failed", "Failed: the approved input failed revalidation.", step.input_json);
       return;
     }
     if (!tool.allowedRoles.includes(actorRole!)) {
       await failStep(run.id, step.id, "The run creator is no longer permitted to use this tool; the action was not executed.");
-      remember(tool, tool.name, step.title, "failed", "Failed: permission was revoked before execution.");
+      remember(tool, tool.name, step.title, "failed", "Failed: permission was revoked before execution.", step.input_json);
       return;
     }
     log.info("Executing approved action", { step_id: step.id, tool_name: tool.name, approved_by: step.approved_by });

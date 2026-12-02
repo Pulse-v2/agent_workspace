@@ -177,7 +177,7 @@ export class OpenAIProvider implements LLMProvider {
       "To use a tool, call exactly one of the provided functions with arguments matching its parameters.",
       "Use search_documents for document text, analyze_csv for CSV datasets (exact column names from the document list), and calculate for any arithmetic instead of computing yourself.",
       "If the task asks to save or prepare a report, call save_report with the complete Markdown report and the supporting chunk IDs; it pauses for user approval.",
-      "Never repeat a rejected action unchanged. If a tool call failed, fix the arguments or choose another approach.",
+      "Completed steps list the arguments each call used. Never repeat a call with the same arguments; reuse its result. If a call failed or returned no rows, change the arguments or choose another approach.",
       "When you have enough information, do not call a function: reply with a concise draft answer grounded in tool results and evidence.",
       `Task: ${input.objective}`,
       `Plan: ${JSON.stringify(input.plan)}`,

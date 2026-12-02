@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getToolRegistry } from "../tools/registry.js";
-import { buildResumeState, MAX_EVIDENCE_ITEMS, toolOutputOf, type PersistedStep } from "./state.js";
+import { argumentsPreview, buildResumeState, callKey, MAX_EVIDENCE_ITEMS, stableStringify, toolOutputOf, type PersistedStep } from "./state.js";
 
 const registry = getToolRegistry();
 const plan = { summary: "Search then answer.", steps: [{ title: "Search", description: "Find sources." }] };
@@ -30,6 +30,24 @@ describe("buildResumeState", () => {
     expect(state.evidence.map((item) => item.content)).toEqual(["Excerpt 1", "Excerpt 2"]);
     expect(state.toolStepsUsed).toBe(1);
     expect(state.completedSteps).toEqual([{ tool_name: "search_documents", title: "Search workspace sources", status: "completed", summary: "Found 2 matching source excerpts (report.txt)." }]);
+  });
+
+  it("restores the arguments of earlier calls and their keys for repeat detection", () => {
+    const stored = { ...searchStep(1, [source(1)]), input_json: { top_k: 6, query: "revenue" } };
+    const state = buildResumeState([stored, step({ step_index: 2, step_type: "tool", tool_name: "calculate", status: "failed", error_message: "Bad JSON." })], registry);
+    expect(state.completedSteps[0]).toMatchObject({ arguments: "{\"query\":\"revenue\",\"top_k\":6}" });
+    expect(state.completedSteps[1]?.arguments).toBeUndefined();
+    // Key order does not matter: jsonb may return keys in a different order than they were written.
+    expect(state.callKeys).toEqual(new Set([callKey("search_documents", { query: "revenue", top_k: 6 })]));
+  });
+
+  it("truncates long arguments for the model", () => {
+    const long = argumentsPreview({ content_markdown: "x".repeat(1000) })!;
+    expect(long.length).toBe(401);
+    expect(long.endsWith("…")).toBe(true);
+    expect(argumentsPreview("{oops")).toBe("{oops");
+    expect(argumentsPreview(null)).toBeUndefined();
+    expect(stableStringify({ b: [{ d: 1, c: 2 }], a: null })).toBe("{\"a\":null,\"b\":[{\"c\":2,\"d\":1}]}");
   });
 
   it("counts failed tool steps toward the step limit and reports their error", () => {
