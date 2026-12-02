@@ -275,7 +275,7 @@ describe("executeAgentJob: core loop", () => {
     providerRef.current = provider;
     await run();
     expect(db.steps.filter((item) => item.tool_name === "calculate").map((item) => item.status)).toEqual(["failed", "failed", "completed"]);
-    expect(db.steps[1]?.error_message).toBe("arguments_json is not valid JSON.");
+    expect(db.steps[1]?.error_message).toBe("The tool arguments are not valid JSON.");
     expect(db.steps[2]?.error_message).toMatch(/^Invalid arguments/);
     expect(db.run.errorCode).toBe("step_limit_exceeded");
   });
