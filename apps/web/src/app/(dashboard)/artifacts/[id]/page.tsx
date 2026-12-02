@@ -10,7 +10,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { parseArtifactMetadata } from "@/features/agent-runs/view-model";
 import { requireAppContext } from "@/features/app/context";
 import { getArtifact } from "@/features/artifacts/queries";
-import { formatDateTime } from "@/lib/format";
+
+import { LocalTime } from "@/components/common/local-time";
 
 export const metadata: Metadata = { title: "Report" };
 
@@ -30,7 +31,7 @@ export default async function ArtifactPage({ params }: { params: Promise<{ id: s
       <PageHeader
         breadcrumbs={[{ label: "Reports", href: "/artifacts" }, ...(workspace ? [{ label: workspace.name, href: `/workspaces/${workspace.id}/artifacts` }] : []), { label: artifact.title }]}
         title={artifact.title}
-        description={<span className="capitalize">{artifact.artifact_type} · created {formatDateTime(artifact.created_at)}</span>}
+        description={<span className="capitalize">{artifact.artifact_type} · created <LocalTime value={artifact.created_at} /></span>}
         actions={<a href={`/api/artifacts/${artifact.id}?format=markdown`} className={buttonVariants({ variant: "outline" })}><Download />Export Markdown</a>}
       />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -44,7 +45,7 @@ export default async function ArtifactPage({ params }: { params: Promise<{ id: s
                 <dd>{byAgent ? "Created by an agent run" : "Created by a user"}</dd>
               </div>
               {byAgent && provenance.approved_at && (
-                <div className="flex items-center gap-2"><ShieldCheck className="size-4 text-success" /><dd>Approved {formatDateTime(provenance.approved_at)}</dd></div>
+                <div className="flex items-center gap-2"><ShieldCheck className="size-4 text-success" /><dd>Approved <LocalTime value={provenance.approved_at} /></dd></div>
               )}
               {artifact.run_id && <div><dt className="sr-only">Run</dt><dd><Link href={`/agent-runs/${artifact.run_id}`} className="text-primary hover:underline">Open the agent run</Link></dd></div>}
             </dl>

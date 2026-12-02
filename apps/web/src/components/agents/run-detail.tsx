@@ -20,11 +20,13 @@ import type { RunDetail } from "@/features/agent-runs/queries";
 import { applyPushedEvent, buildRunView, eventLabel, isSeededDemo, mergeEvents, type RunView, type TimelineItem } from "@/features/agent-runs/view-model";
 import { useRealtimeTable } from "@/hooks/use-realtime";
 import { apiFetch, errorMessage } from "@/lib/api/client";
-import { formatCost, formatDateTime, formatDuration, formatInteger, formatTime } from "@/lib/format";
+import { formatCost, formatInteger } from "@/lib/format";
+
 import { cn } from "@/lib/utils";
 import { ApprovalPanel } from "./approval-panel";
 import { DemoBadge, SeededBadge } from "./runs-table";
 import { SourceList } from "./source-list";
+import { LocalTime, LiveDuration } from "@/components/common/local-time";
 
 /** Fallback polling while the realtime channel is not live (normally updates arrive by push). */
 const FALLBACK_POLL_MS = 10_000;
@@ -121,7 +123,7 @@ export function RunDetailView({ initial, workspace, canApprove, canCancel }: {
             {view.isDemo && <DemoBadge />}
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-            <span>Created {formatDateTime(run.created_at)}</span>
+            <span>Created <LocalTime value={run.created_at} /></span>
             {active && <LiveIndicator status={status} />}
           </p>
         </div>
@@ -159,7 +161,7 @@ function UsageStrip({ view, status }: { view: RunView; status: string }) {
     { label: "Tokens", value: `${formatInteger(view.usage.inputTokens)} in · ${formatInteger(view.usage.outputTokens)} out` },
     { label: "Estimated cost", value: formatCost(view.usage.estimatedCostUsd), hint: "Estimate from configured prices, not a provider invoice." },
     { label: "Steps", value: `${view.usage.steps} (${view.usage.toolCalls} tool calls)` },
-    { label: "Duration", value: formatDuration(view.usage.startedAt, TERMINAL_RUN_STATUSES.has(status) ? view.usage.finishedAt : null) },
+    { label: "Duration", value: <LiveDuration start={view.usage.startedAt} end={TERMINAL_RUN_STATUSES.has(status) ? view.usage.finishedAt : null} /> },
     { label: "Retries", value: String(view.usage.retries) },
   ];
   return (
@@ -222,7 +224,7 @@ function TimelinePanel({ view, events, selectedStepId, onSelect }: {
                       <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                         {ToolIcon && <ToolIcon className="size-3" />}
                         {item.toolName ?? item.type}
-                        {item.startedAt && <> · {formatTime(item.startedAt)}</>}
+                        {item.startedAt && <> · <LocalTime value={item.startedAt} variant="time" /></>}
                       </span>
                       {item.error && <span className="mt-1 line-clamp-2 block text-xs text-destructive">{item.error}</span>}
                     </span>
@@ -240,7 +242,7 @@ function TimelinePanel({ view, events, selectedStepId, onSelect }: {
             <li key={event.id} className="flex gap-2">
               <span className="w-6 shrink-0 text-right text-muted-foreground">{event.sequence}</span>
               <span className="min-w-0 flex-1 truncate">{eventLabel(event.event_type)}</span>
-              <span className="shrink-0 text-muted-foreground">{formatTime(event.created_at)}</span>
+              <span className="shrink-0 text-muted-foreground"><LocalTime value={event.created_at} variant="time" /></span>
             </li>
           ))}
         </ol>
@@ -329,7 +331,7 @@ function DetailsPanel({ run, view, selectedStep, canApprove, onClearStep }: {
             <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Step</dt><dd className="text-right font-medium">{selectedStep.title}</dd></div>
             <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Status</dt><dd><StatusBadge status={selectedStep.status} /></dd></div>
             {selectedStep.toolName && <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Tool</dt><dd className="font-mono text-xs">{selectedStep.toolName}</dd></div>}
-            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Duration</dt><dd className="tabular-nums">{formatDuration(selectedStep.startedAt, selectedStep.finishedAt)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Duration</dt><dd className="tabular-nums"><LiveDuration start={selectedStep.startedAt} end={selectedStep.finishedAt} /></dd></div>
           </dl>
           {selectedStep.error && <p className="mt-3 rounded-md bg-destructive/8 p-2 text-sm text-destructive">{selectedStep.error}</p>}
           <p className="mt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">Input</p>
@@ -349,7 +351,7 @@ function DetailsPanel({ run, view, selectedStep, canApprove, onClearStep }: {
             {decided.map((approval) => (
               <li key={approval.stepId} className="rounded-lg border p-3">
                 <div className="flex items-center justify-between gap-2"><span className="font-medium">{approval.request.action}</span><StatusBadge status={approval.decision?.decision ?? approval.status} /></div>
-                {approval.approvedAt && <p className="mt-1 text-xs text-muted-foreground">Decided {formatDateTime(approval.approvedAt)}</p>}
+                {approval.approvedAt && <p className="mt-1 text-xs text-muted-foreground">Decided <LocalTime value={approval.approvedAt} /></p>}
                 {approval.decision?.reason && <p className="mt-1 text-xs">“{approval.decision.reason}”</p>}
               </li>
             ))}

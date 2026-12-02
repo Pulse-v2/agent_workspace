@@ -8,7 +8,8 @@ import { EmptyState, ErrorState } from "@/components/common/states";
 import { listPendingApprovals } from "@/features/agent-runs/queries";
 import { approvalRequestSchema } from "@/features/agent-runs/view-model";
 import { requireAppContext } from "@/features/app/context";
-import { formatRelative } from "@/lib/format";
+
+import { LocalTime } from "@/components/common/local-time";
 
 export const metadata: Metadata = { title: "Approvals" };
 
@@ -34,7 +35,7 @@ export default async function ApprovalsPage() {
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
                     <Link href={`/agent-runs/${run.id}`} className="text-base font-semibold hover:underline">{run.title}</Link>
-                    <p className="text-sm text-muted-foreground">{workspaceNames.get(run.workspace_id) ?? "Workspace"} · requested {formatRelative(step.created_at)} · tool <span className="font-mono text-xs">{step.tool_name}</span></p>
+                    <p className="text-sm text-muted-foreground">{workspaceNames.get(run.workspace_id) ?? "Workspace"} · requested <LocalTime value={step.created_at} variant="relative" /> · tool <span className="font-mono text-xs">{step.tool_name}</span></p>
                   </div>
                   <Link href={`/agent-runs/${run.id}`} className="text-sm text-primary hover:underline">Open run</Link>
                 </div>

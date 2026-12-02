@@ -1,8 +1,8 @@
 import { Cpu } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { QueueStatus } from "@/features/usage/queries";
-import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { LocalTime } from "@/components/common/local-time";
 
 /** Queue depth for this organization plus anonymous worker liveness. */
 export function QueueStatusCard({ status }: { status: QueueStatus | null }) {
@@ -19,7 +19,7 @@ export function QueueStatusCard({ status }: { status: QueueStatus | null }) {
         <p className="flex items-center gap-2">
           <span className={cn("size-2 rounded-full", online ? "bg-success" : "bg-destructive")} />
           {online ? `${status.workers_online} worker${status.workers_online === 1 ? "" : "s"} online` : "No worker online"}
-          {status.last_worker_heartbeat_at && <span className="text-muted-foreground">· last heartbeat {formatRelative(status.last_worker_heartbeat_at)}</span>}
+          {status.last_worker_heartbeat_at && <span className="text-muted-foreground">· last heartbeat <LocalTime value={status.last_worker_heartbeat_at} variant="relative" /></span>}
         </p>
         <p className="text-muted-foreground">
           Agent runs: {status.agent_runs_running} running, {status.agent_runs_queued} queued · Documents: {status.documents_running} processing, {status.documents_queued} queued

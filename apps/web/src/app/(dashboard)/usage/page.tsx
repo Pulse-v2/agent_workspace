@@ -11,8 +11,9 @@ import { QueueStatusCard } from "@/components/usage/queue-status-card";
 import { CostChart, TokensChart } from "@/components/usage/usage-charts";
 import { requireAppContext } from "@/features/app/context";
 import { getQueueStatus, getUsageSummary, USAGE_PERIODS } from "@/features/usage/queries";
-import { formatCompact, formatCost, formatInteger, formatRelative } from "@/lib/format";
+import { formatCompact, formatCost, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { LocalTime } from "@/components/common/local-time";
 
 export const metadata: Metadata = { title: "Usage" };
 
@@ -127,7 +128,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                   <Table>
                     <TableHeader><TableRow><TableHead>Run</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Tokens</TableHead><TableHead className="text-right">Est. cost</TableHead><TableHead className="text-right">Created</TableHead></TableRow></TableHeader>
                     <TableBody>{usage.top_runs.map((run) => (
-                      <TableRow key={run.id}><TableCell><Link href={`/agent-runs/${run.id}`} className="font-medium hover:underline">{run.title}</Link></TableCell><TableCell><StatusBadge status={run.status} /></TableCell><TableCell className="text-right tabular-nums">{formatCompact(run.tokens)}</TableCell><TableCell className="text-right tabular-nums">{formatCost(run.estimated_cost_usd)}</TableCell><TableCell className="text-right text-muted-foreground">{formatRelative(run.created_at)}</TableCell></TableRow>
+                      <TableRow key={run.id}><TableCell><Link href={`/agent-runs/${run.id}`} className="font-medium hover:underline">{run.title}</Link></TableCell><TableCell><StatusBadge status={run.status} /></TableCell><TableCell className="text-right tabular-nums">{formatCompact(run.tokens)}</TableCell><TableCell className="text-right tabular-nums">{formatCost(run.estimated_cost_usd)}</TableCell><TableCell className="text-right text-muted-foreground"><LocalTime value={run.created_at} variant="relative" /></TableCell></TableRow>
                     ))}</TableBody>
                   </Table>
                 </CardContent>

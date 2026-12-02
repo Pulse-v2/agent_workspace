@@ -8,7 +8,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { listRuns } from "@/features/agent-runs/queries";
 import { canContribute, requireWorkspace } from "@/features/app/context";
-import { formatBytes, formatRelative } from "@/lib/format";
+import { formatBytes } from "@/lib/format";
+import { LocalTime } from "@/components/common/local-time";
 
 export default async function WorkspaceOverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -45,7 +46,7 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
                 {documents.data.map((document) => (
                   <li key={document.id} className="flex items-center gap-3 py-2.5">
                     <BookOpenText className="size-4 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{document.file_name}</p><p className="text-xs text-muted-foreground">{formatBytes(document.size_bytes)} · {formatRelative(document.created_at)}</p></div>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{document.file_name}</p><p className="text-xs text-muted-foreground">{formatBytes(document.size_bytes)} · <LocalTime value={document.created_at} variant="relative" /></p></div>
                     <StatusBadge status={document.processing_status} />
                   </li>
                 ))}
@@ -67,7 +68,7 @@ export default async function WorkspaceOverviewPage({ params }: { params: Promis
                     <Link href={`/artifacts/${artifact.id}`} className="flex items-center gap-3 py-2.5 hover:underline">
                       <FileText className="size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{artifact.title}</span>
-                      <span className="text-xs capitalize text-muted-foreground">{artifact.artifact_type} · {formatRelative(artifact.created_at)}</span>
+                      <span className="text-xs capitalize text-muted-foreground">{artifact.artifact_type} · <LocalTime value={artifact.created_at} variant="relative" /></span>
                     </Link>
                   </li>
                 ))}

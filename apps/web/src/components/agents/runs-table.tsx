@@ -3,7 +3,9 @@ import { isSeededDemo } from "@/features/agent-runs/view-model";
 import Link from "next/link";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatCompact, formatCost, formatDuration, formatRelative } from "@/lib/format";
+import { formatCompact, formatCost } from "@/lib/format";
+
+import { LocalTime, LiveDuration } from "@/components/common/local-time";
 
 type RunListItem = {
   id: string; title: string; status: string; workspace_id: string; model: string | null;
@@ -49,8 +51,8 @@ export function RunsTable({ runs, workspaceNames, showWorkspace = true }: { runs
               <TableCell><StatusBadge status={run.status} /></TableCell>
               <TableCell className="hidden text-right tabular-nums lg:table-cell">{formatCompact(run.input_tokens + run.output_tokens)}</TableCell>
               <TableCell className="hidden text-right tabular-nums lg:table-cell">{formatCost(run.estimated_cost_usd)}</TableCell>
-              <TableCell className="hidden text-right tabular-nums sm:table-cell">{formatDuration(run.started_at, run.finished_at)}</TableCell>
-              <TableCell className="text-right text-muted-foreground" title={run.created_at}>{formatRelative(run.created_at)}</TableCell>
+              <TableCell className="hidden text-right tabular-nums sm:table-cell"><LiveDuration start={run.started_at} end={run.finished_at} /></TableCell>
+              <TableCell className="text-right text-muted-foreground" title={run.created_at}><LocalTime value={run.created_at} variant="relative" /></TableCell>
             </TableRow>
           ))}
         </TableBody>

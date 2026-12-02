@@ -5,7 +5,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AppContext } from "@/features/app/context";
 import { listArtifacts } from "@/features/artifacts/queries";
-import { formatRelative } from "@/lib/format";
+
+import { LocalTime } from "@/components/common/local-time";
 
 export type ArtifactsSearchParams = { q?: string; workspace?: string; page?: string };
 
@@ -61,7 +62,7 @@ export async function ArtifactsListView({ context, basePath, searchParams, works
                     <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                     <p className="line-clamp-2 text-sm font-semibold">{artifact.title}</p>
                   </div>
-                  <p className="mt-2 text-xs text-muted-foreground">{workspaceNames.get(artifact.workspace_id) ?? "Workspace"} · <span className="capitalize">{artifact.artifact_type}</span> · {formatRelative(artifact.created_at)}</p>
+                  <p className="mt-2 text-xs text-muted-foreground">{workspaceNames.get(artifact.workspace_id) ?? "Workspace"} · <span className="capitalize">{artifact.artifact_type}</span> · <LocalTime value={artifact.created_at} variant="relative" /></p>
                   <p className="mt-auto flex items-center gap-1.5 pt-3 text-xs text-muted-foreground">
                     {byAgent ? <><Bot className="size-3.5" />Agent report, approved</> : <><UserRound className="size-3.5" />Created by a user</>}
                     {sourceCount > 0 && <> · {sourceCount} source{sourceCount === 1 ? "" : "s"}</>}
