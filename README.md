@@ -448,8 +448,40 @@ They also cover rejection, cancellation, cross-organization access, unauthentica
    - Provide the worker variables from `.env.example`. Use the pooled database URL in session mode.
    - Run one or more replicas. Leases make horizontal scaling safe.
    - Send SIGTERM for graceful shutdown.
+   - On Fly.io, use the [`fly.toml`](fly.toml) in the repository root (see [Fly.io worker](#flyio-worker)).
 4. **Demo deployment.** Leave `LLM_API_KEY` empty (or set `LLM_PROVIDER=demo`), then run `pnpm seed:demo` once with the production environment.
 5. **CI.** `.github/workflows/ci.yml` runs typecheck, lint, unit tests, and the build. It then starts Supabase to run pgTAP, integration, and Playwright tests.
+
+### Fly.io worker
+
+[`fly.toml`](fly.toml) deploys `apps/worker` as the Fly app `northstar-worker` in region `lhr`, on a single `shared-cpu-1x` machine with 512 MB.
+
+- **No HTTP service.** The worker only polls the Postgres queue, so the config has no `[http_service]` or `[[services]]` section, and the machine stays running instead of auto-stopping.
+- **Build.** Fly builds `apps/worker/Dockerfile` from the repository root. The image starts `tsx` directly rather than `pnpm start`, so there is no Corepack download at boot and SIGTERM reaches the worker.
+- **Graceful shutdown.** `kill_signal = "SIGTERM"` and `kill_timeout = 30` give in-flight runs time to be released before the machine stops.
+- **Public configuration.** The `[env]` section holds the non-secret values: Supabase URL, anon key, provider, and execution limits. It defaults to the demo provider.
+- **Secrets.** Secrets are never stored in `fly.toml`. Set them with `fly secrets set`:
+
+  ```bash
+  fly secrets set \
+    SUPABASE_SERVICE_ROLE_KEY="<service role key>" \
+    SUPABASE_DB_URL="postgresql://postgres.<ref>:<password>@aws-1-<region>.pooler.supabase.com:5432/postgres?sslmode=require"
+  # Optional, to use OpenAI instead of the demo provider (also set
+  # LLM_PROVIDER = "openai" and DEMO_MODE = "false" in fly.toml):
+  # fly secrets set LLM_API_KEY="<key>" EMBEDDING_API_KEY="<key>"
+  ```
+
+  Use the **Session pooler** connection string from the Supabase dashboard (Connect → Session pooler). Copy the host exactly as shown there, because the `aws-0`/`aws-1` prefix differs between projects. The `?sslmode=require` suffix is required.
+
+To deploy and verify:
+
+```bash
+fly deploy
+fly scale count 1         # one worker is enough; leases make more replicas safe
+fly logs                  # expect "Worker configuration validated" and no errors
+```
+
+To confirm the worker is alive, check `private.worker_heartbeats`. It should hold a `running` row refreshed every 15 s.
 
 ## API
 
