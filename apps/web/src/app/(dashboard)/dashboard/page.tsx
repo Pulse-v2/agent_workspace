@@ -13,7 +13,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { canContribute, requireAppContext } from "@/features/app/context";
 import { eventLabel } from "@/features/agent-runs/view-model";
 import { getDashboardData } from "@/features/dashboard/queries";
-import { formatCompact, formatCost, formatInteger, formatRelative } from "@/lib/format";
+import { formatCompact, formatCost, formatInteger } from "@/lib/format";
+
+import { LocalTime } from "@/components/common/local-time";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -73,7 +75,7 @@ export default async function DashboardPage() {
                     <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary/60" />
                     <div className="min-w-0 flex-1">
                       <p><span className="font-medium">{eventLabel(event.event_type)}</span> · <Link href={`/agent-runs/${event.run_id}`} className="text-muted-foreground hover:text-foreground hover:underline">{event.runTitle}</Link></p>
-                      <p className="text-xs text-muted-foreground">{formatRelative(event.created_at)}</p>
+                      <p className="text-xs text-muted-foreground"><LocalTime value={event.created_at} variant="relative" /></p>
                     </div>
                   </li>
                 ))}

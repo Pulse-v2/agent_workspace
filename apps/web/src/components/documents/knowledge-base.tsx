@@ -15,9 +15,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { useRealtimeTable } from "@/hooks/use-realtime";
 import { apiFetch, errorMessage } from "@/lib/api/client";
-import { formatBytes, formatDateTime, formatRelative } from "@/lib/format";
+import { formatBytes } from "@/lib/format";
+
 import { cn } from "@/lib/utils";
 import { ACCEPTED_EXTENSIONS, documentStatuses, extensionOf, MAX_DOCUMENT_BYTES } from "@/lib/validations/documents";
+import { LocalTime } from "@/components/common/local-time";
 
 type DocumentRow = {
   id: string; workspace_id: string; uploaded_by: string; file_name: string; mime_type: string; size_bytes: number;
@@ -174,7 +176,7 @@ export function KnowledgeBase({ workspaceId, canUpload, canDelete }: { workspace
                   <button type="button" onClick={() => setSelected(document.id)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-sm font-medium hover:underline">{document.file_name}</span>
                     <span className="block text-xs text-muted-foreground">
-                      {formatBytes(document.size_bytes)} · {formatRelative(document.created_at)}
+                      {formatBytes(document.size_bytes)} · <LocalTime value={document.created_at} variant="relative" />
                       {document.processing_status === "indexed" && (document.embedding_status === "completed" ? " · semantic search ready" : document.embedding_status === "unavailable" ? " · keyword search only (no embedding key)" : "")}
                     </span>
                     {document.processing_error && <span className="mt-0.5 block text-xs text-destructive">{document.processing_error}</span>}
@@ -239,7 +241,7 @@ export function DocumentDetailDialog({ documentId, onClose }: { documentId: stri
               <dt className="text-muted-foreground">Status</dt><dd><StatusBadge status={detail.data.processing_status} /></dd>
               <dt className="text-muted-foreground">Type</dt><dd>{detail.data.mime_type}</dd>
               <dt className="text-muted-foreground">Size</dt><dd>{formatBytes(detail.data.size_bytes)}</dd>
-              <dt className="text-muted-foreground">Uploaded</dt><dd>{formatDateTime(detail.data.created_at)}</dd>
+              <dt className="text-muted-foreground">Uploaded</dt><dd><LocalTime value={detail.data.created_at} /></dd>
               <dt className="text-muted-foreground">Chunks</dt><dd className="tabular-nums">{detail.data.chunk_count}</dd>
               {detail.data.row_count > 0 && <><dt className="text-muted-foreground">CSV rows</dt><dd className="tabular-nums">{detail.data.row_count}</dd></>}
               <dt className="text-muted-foreground">Embeddings</dt><dd className="capitalize">{detail.data.embedding_status}</dd>

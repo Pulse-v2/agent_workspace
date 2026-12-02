@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { WorkspaceFormDialog } from "@/components/workspaces/workspace-form-dialog";
 import { isAdmin, requireAppContext } from "@/features/app/context";
 import { getAllWorkspaceCounts } from "@/features/workspaces/queries";
-import { formatRelative } from "@/lib/format";
+import { LocalTime } from "@/components/common/local-time";
 
 export const metadata: Metadata = { title: "Workspaces" };
 
@@ -44,7 +44,7 @@ export default async function WorkspacesPage({ searchParams }: { searchParams: P
                       <span className="flex items-center gap-1.5"><Workflow className="size-3.5" />{count?.runs ?? 0} runs</span>
                       <span className="flex items-center gap-1.5"><FileText className="size-3.5" />{count?.artifacts ?? 0} reports</span>
                     </div>
-                    <p className="mt-3 text-xs text-muted-foreground">Updated {formatRelative(workspace.updated_at)}</p>
+                    <p className="mt-3 text-xs text-muted-foreground">Updated <LocalTime value={workspace.updated_at} variant="relative" /></p>
                   </CardContent>
                 </Card>
               </Link>
