@@ -459,17 +459,18 @@ They also cover rejection, cancellation, cross-organization access, unauthentica
 - **No HTTP service.** The worker only polls the Postgres queue, so the config has no `[http_service]` or `[[services]]` section, and the machine stays running instead of auto-stopping.
 - **Build.** Fly builds `apps/worker/Dockerfile` from the repository root. The image starts `tsx` directly rather than `pnpm start`, so there is no Corepack download at boot and SIGTERM reaches the worker.
 - **Graceful shutdown.** `kill_signal = "SIGTERM"` and `kill_timeout = 30` give in-flight runs time to be released before the machine stops.
-- **Public configuration.** The `[env]` section holds the non-secret values: Supabase URL, anon key, provider, and execution limits. It defaults to the demo provider.
+- **Public configuration.** The `[env]` section holds the non-secret values: Supabase URL, anon key, provider, and execution limits. It is set up for OpenAI (`LLM_PROVIDER = "openai"`, `DEMO_MODE = "false"`).
 - **Secrets.** Secrets are never stored in `fly.toml`. Set them with `fly secrets set`:
 
   ```bash
   fly secrets set \
     SUPABASE_SERVICE_ROLE_KEY="<service role key>" \
-    SUPABASE_DB_URL="postgresql://postgres.<ref>:<password>@aws-1-<region>.pooler.supabase.com:5432/postgres?sslmode=require"
-  # Optional, to use OpenAI instead of the demo provider (also set
-  # LLM_PROVIDER = "openai" and DEMO_MODE = "false" in fly.toml):
-  # fly secrets set LLM_API_KEY="<key>" EMBEDDING_API_KEY="<key>"
+    SUPABASE_DB_URL="postgresql://postgres.<ref>:<password>@aws-1-<region>.pooler.supabase.com:5432/postgres?sslmode=require" \
+    LLM_API_KEY="<openai key>" \
+    EMBEDDING_API_KEY="<openai key>"
   ```
+
+  Without `LLM_API_KEY` the worker falls back to the deterministic demo provider. To run the demo deliberately, set `LLM_PROVIDER = "demo"` and `DEMO_MODE = "true"` in `fly.toml`.
 
   Use the **Session pooler** connection string from the Supabase dashboard (Connect → Session pooler). Copy the host exactly as shown there, because the `aws-0`/`aws-1` prefix differs between projects. The `?sslmode=require` suffix is required.
 

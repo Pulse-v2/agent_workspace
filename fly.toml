@@ -18,8 +18,8 @@ kill_timeout = 30
   NEXT_PUBLIC_SUPABASE_URL = "https://syzcrhununtcgwteqmoo.supabase.co"
   # Public anon key (not used by the worker's env schema; kept for parity with .env.example).
   NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN5emNyaHVudW50Y2d3dGVxbW9vIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMTUwNDEsImV4cCI6MjExMTc5MTA0MX0.7liWt8t20jttKZoI4rQzbjRYsf7VQu20iTblK9h-GFo"
-  LLM_PROVIDER = "demo"
-  DEMO_MODE = "true"
+  LLM_PROVIDER = "openai"
+  DEMO_MODE = "false"
   LLM_MODEL = "gpt-4o-mini"
   EMBEDDING_MODEL = "text-embedding-3-small"
   EMBEDDING_DIMENSIONS = "1536"
