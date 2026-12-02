@@ -266,6 +266,37 @@ describe("executeAgentJob: core loop", () => {
     expect(lastCall.completedSteps.map((item) => item.status)).toEqual(["failed", "failed"]);
   });
 
+  it("refuses an identical repeated call and shows each call's arguments to the model", async () => {
+    const provider = new DemoProvider();
+    vi.spyOn(provider, "executeStep")
+      .mockResolvedValueOnce(reply({ tool_name: "search_documents", arguments_json: "{\"query\":\"revenue\"}" }))
+      // Same call with defaults spelled out and keys reordered: still identical.
+      .mockResolvedValueOnce(reply({ tool_name: "search_documents", arguments_json: "{\"top_k\":6,\"query\":\"revenue\"}" }))
+      .mockResolvedValueOnce(reply({ tool_name: "search_documents", arguments_json: "{\"query\":\"EMEA revenue\"}" }))
+      .mockResolvedValueOnce(reply({ type: "final_answer", answer: "Done." }));
+    providerRef.current = provider;
+    await run();
+    expect(search.fn).toHaveBeenCalledTimes(2);
+    expect(db.steps.filter((item) => item.tool_name === "search_documents").map((item) => item.status)).toEqual(["completed", "failed", "completed"]);
+    expect(db.steps.find((item) => item.status === "failed")?.error_message).toMatch(/repeats an earlier call/);
+    const history = vi.mocked(provider.executeStep).mock.calls.at(-1)![0].completedSteps;
+    expect(history.map((item) => item.arguments)).toEqual([
+      "{\"query\":\"revenue\",\"top_k\":6}", "{\"query\":\"revenue\",\"top_k\":6}", "{\"query\":\"EMEA revenue\",\"top_k\":6}",
+    ]);
+  });
+
+  it("shows invalid JSON arguments to the model without storing them", async () => {
+    const provider = new DemoProvider();
+    vi.spyOn(provider, "executeStep")
+      .mockResolvedValueOnce(reply({ tool_name: "calculate", arguments_json: "{\"kind\":\"expression\"}." }))
+      .mockResolvedValueOnce(reply({ type: "final_answer", answer: "Done." }));
+    providerRef.current = provider;
+    await run();
+    expect(db.steps.find((item) => item.tool_name === "calculate")).toMatchObject({ status: "failed", input_json: null });
+    const history = vi.mocked(provider.executeStep).mock.calls.at(-1)![0].completedSteps;
+    expect(history[0]).toMatchObject({ status: "failed", arguments: "{\"kind\":\"expression\"}." });
+  });
+
   it("rejects malformed arguments before execution and counts them toward the step limit", async () => {
     const provider = new DemoProvider();
     vi.spyOn(provider, "executeStep")
@@ -442,7 +473,9 @@ describe("executeAgentJob: failures and stops", () => {
     vi.spyOn(provider, "executeStep").mockResolvedValue(reply({ tool_name: "search_documents", arguments_json: "{\"query\":\"again\"}" }));
     providerRef.current = provider;
     await run();
-    expect(search.fn).toHaveBeenCalledTimes(3);
+    // The identical repeats are refused without running the tool, but still count toward the limit.
+    expect(search.fn).toHaveBeenCalledTimes(1);
+    expect(db.steps.filter((item) => item.tool_name === "search_documents").map((item) => item.status)).toEqual(["completed", "failed", "failed"]);
     expect(db.run.errorCode).toBe("step_limit_exceeded");
     expect(db.run.status).toBe("failed");
   });
