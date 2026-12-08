@@ -46,6 +46,8 @@ export type CompletedStep = {
   title: string;
   status: "completed" | "failed" | "rejected";
   summary: string;
+  /** Compact JSON of the arguments the call used (truncated), so the model can vary or reuse them. */
+  arguments?: string;
 };
 
 export const finalAnswerSchema = z.object({

@@ -29,7 +29,29 @@ export type ResumeState = {
   pendingApproval: PersistedStep | null;
   /** A step is still waiting for a user decision. */
   awaitingApproval: boolean;
+  /** callKey() of every tool call already attempted with valid arguments; repeats are refused. */
+  callKeys: Set<string>;
 };
+
+const MAX_ARGUMENT_CHARS = 400;
+
+/** JSON with object keys sorted, so equal arguments compare equal (jsonb does not keep key order). */
+export function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify((value as Record<string, unknown>)[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+export const callKey = (toolName: string, input: unknown) => `${toolName}:${stableStringify(input)}`;
+
+/** Arguments shown to the model in its step history; raw strings (invalid JSON) are shown as given. */
+export function argumentsPreview(input: unknown): string | undefined {
+  if (input === null || input === undefined) return undefined;
+  const text = typeof input === "string" ? input : stableStringify(input);
+  return text.length > MAX_ARGUMENT_CHARS ? `${text.slice(0, MAX_ARGUMENT_CHARS)}…` : text;
+}
 
 export const MAX_EVIDENCE_ITEMS = 8;
 export const MAX_DATA_REFERENCES = 20;
@@ -65,7 +87,7 @@ function rejectionReason(step: PersistedStep) {
 export function buildResumeState(steps: PersistedStep[], registry: ToolRegistry): ResumeState {
   const state: ResumeState = {
     plan: null, evidence: [], dataReferences: [], completedSteps: [], toolStepsUsed: 0,
-    draftAnswer: null, draftStepId: null, pendingApproval: null, awaitingApproval: false,
+    draftAnswer: null, draftStepId: null, pendingApproval: null, awaitingApproval: false, callKeys: new Set(),
   };
   for (const step of [...steps].sort((a, b) => a.step_index - b.step_index)) {
     if (step.step_type === "planning") {
@@ -86,7 +108,8 @@ export function buildResumeState(steps: PersistedStep[], registry: ToolRegistry)
     // so retries and resumes cannot be used to exceed MAX_AGENT_STEPS.
     state.toolStepsUsed += 1;
     const tool = step.tool_name ? registry.get(step.tool_name) : null;
-    const base = { tool_name: step.tool_name, title: step.title };
+    const base = { tool_name: step.tool_name, title: step.title, arguments: argumentsPreview(step.input_json) };
+    if (step.tool_name && step.input_json != null) state.callKeys.add(callKey(step.tool_name, step.input_json));
 
     switch (step.status) {
       case "completed": {

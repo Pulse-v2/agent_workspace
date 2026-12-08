@@ -49,6 +49,31 @@ describe("analyzeCsv", () => {
     expect(result).toMatchObject({ rows_used: 2, row_start: 1, row_end: 3, columns: ["region", "revenue"] });
   });
 
+  it("filters date columns by date ranges", () => {
+    const sum = (filters: unknown[]) => analyzeCsv(rows, parse({
+      operation: "aggregation", aggregations: [{ column: "revenue", fn: "count" }], filters,
+    })).result;
+    // Full dates: Feb 1 – Feb 28 matches the two February rows.
+    expect(sum([{ column: "month", op: "gte", value: "2026-02-01" }, { column: "month", op: "lte", value: "2026-02-28" }])).toEqual({ "count(revenue)": 1 });
+    // Month bounds compare whole months, so "lte 2026-02" includes Feb 10 and Feb 11.
+    expect(sum([{ column: "month", op: "gte", value: "2026-02" }, { column: "month", op: "lte", value: "2026-02" }])).toEqual({ "count(revenue)": 1 });
+    expect(sum([{ column: "month", op: "lt", value: "2026-02" }])).toEqual({ "count(revenue)": 2 });
+    expect(sum([{ column: "month", op: "gt", value: "2026-01-31" }])).toEqual({ "count(revenue)": 2 });
+    // Non-date text still cannot be ordered.
+    expect(sum([{ column: "region", op: "gte", value: "EMEA" }])).toEqual({ "count(revenue)": 0 });
+  });
+
+  it("filters month-only cells (YYYY-MM) by quarter bounds", () => {
+    const monthly: CsvRow[] = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10"]
+      .map((month, index) => ({ index: index + 1, data: { month, revenue: "100" } }));
+    const result = analyzeCsv(monthly, parse({
+      operation: "aggregation", aggregations: [{ column: "revenue", fn: "sum" }],
+      filters: [{ column: "month", op: "gte", value: "2026-07-01" }, { column: "month", op: "lte", value: "2026-09-30" }],
+    }));
+    expect(result.result).toEqual({ "sum(revenue)": 300 });
+    expect(result).toMatchObject({ rows_used: 3, row_start: 2, row_end: 4 });
+  });
+
   it("groups and sorts by the first aggregation", () => {
     const result = analyzeCsv(rows, parse({ operation: "group_by", group_by: "region", aggregations: [{ column: "revenue", fn: "sum" }] })).result as { groups: Array<Record<string, unknown>> };
     expect(result.groups.map((group) => [group.region, group["sum(revenue)"]])).toEqual([["EMEA", 2200], ["APAC", 1750], ["AMER", null]]);

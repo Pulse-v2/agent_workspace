@@ -22,7 +22,8 @@ const filter = z.object({
   op: z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "contains"]),
   value: z.union([z.string().max(500), z.number()]),
 });
-const filters = z.array(filter).max(5).default([]).describe("Optional row filters, combined with AND.");
+const filters = z.array(filter).max(5).default([])
+  .describe("Optional row filters, combined with AND. gt/gte/lt/lte compare numbers and ISO dates (YYYY-MM or YYYY-MM-DD); use them for ranges.");
 const documentId = z.guid().describe("ID of an indexed CSV document in this workspace.");
 
 export const analyzeCsvInputSchema = z.discriminatedUnion("operation", [
@@ -87,6 +88,22 @@ function parseDate(raw: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/**
+ * Orders a date cell against a date filter value (negative, zero, positive), or null
+ * when either is not a date. A month value ("2026-09") compares at month granularity,
+ * so "lte 2026-09" includes "2026-09-15".
+ */
+function compareDates(cell: string | undefined, value: string): number | null {
+  const target = parseDate(value);
+  const date = cell === undefined ? null : parseDate(cell);
+  if (!target || !date) return null;
+  if (/^\d{4}[-/]\d{2}$/.test(value.trim())) {
+    const months = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
+    return months(date) - months(target);
+  }
+  return date.getTime() - target.getTime();
+}
+
 const round = (value: number) => Number(value.toPrecision(12));
 
 function periodKey(raw: string, period: "as_is" | "month" | "quarter" | "year"): string | null {
@@ -138,12 +155,23 @@ function applyFilters(rows: CsvRow[], list: Array<z.infer<typeof filter>>) {
         case "lte": return numericCell <= numericValue;
       }
     }
+    const dateOrder = typeof value === "string" ? compareDates(cell, value) : null;
+    if (dateOrder !== null) {
+      switch (op) {
+        case "eq": return dateOrder === 0;
+        case "neq": return dateOrder !== 0;
+        case "gt": return dateOrder > 0;
+        case "gte": return dateOrder >= 0;
+        case "lt": return dateOrder < 0;
+        case "lte": return dateOrder <= 0;
+      }
+    }
     const text = (cell ?? "").trim().toLowerCase();
     const target = String(value).trim().toLowerCase();
     switch (op) {
       case "eq": return text === target;
       case "neq": return text !== target;
-      default: return false; // ordering comparisons need numbers
+      default: return false; // ordering comparisons need numbers or dates
     }
   }));
 }
@@ -185,7 +213,12 @@ export function analyzeCsv(rows: CsvRow[], input: CsvOperationInput): CsvAnalysi
 
   if ("filters" in input) for (const item of input.filters) requireColumn(item.column);
   const filtered = "filters" in input ? applyFilters(rows, input.filters) : rows;
-  if ("filters" in input && input.filters.length) notes.push(`${filtered.length} of ${rows.length} rows matched the filters.`);
+  if ("filters" in input && input.filters.length) {
+    notes.push(`${filtered.length} of ${rows.length} rows matched the filters.`);
+    if (filtered.length === 0) {
+      notes.push("Filters are combined with AND, so several eq or contains filters on the same column cannot all match one row. For a range, use one gte and one lte filter (numbers or ISO dates such as 2026-07).");
+    }
+  }
 
   switch (input.operation) {
     case "summary": {
