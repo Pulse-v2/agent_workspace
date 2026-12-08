@@ -121,7 +121,7 @@ packages/
   shared/    Types and constants shared by web and worker (roles, statuses, event types)
 supabase/
   migrations/   Schema, RLS, SQL functions, realtime publication
-  tests/        pgTAP tests (tenant isolation, approvals, engine, security, observability)
+  tests/        pgTAP tests (tenant isolation, approvals, engine, security, observability, audit)
 tests/
   e2e/          Playwright specs
   fixtures/     Demo documents and dataset
@@ -276,11 +276,19 @@ erDiagram
   - `TRUNCATE`, `TRIGGER`, and `REFERENCES` are revoked from API roles. Supabase grants them by default, and `TRUNCATE` bypasses RLS.
   - Client inserts cannot set worker-owned columns (status, model, tokens, cost, retries, errors, document processing state). A `BEFORE INSERT` trigger resets them.
   - A document's `storage_path` must sit under its own organization, workspace, and document ID. Without this, a member could insert a row pointing at another tenant's file and have the worker index it.
+- **Audit log.** Two kinds of entries go into `audit_logs`:
+  - **Explicit actions.** Organization creation, run cancellation, approval decisions, and saved reports are written by the function or worker step that performs them.
+  - **Trigger entries.** Document and membership changes are recorded by `AFTER ROW` triggers, because they arrive through several paths: PostgREST, the worker, and SQL functions.
+    - Documents: `document.uploaded`, `document.indexed`, `document.processing_failed`, `document.retry_requested`, `document.deleted`.
+    - Members: `member.added`, `member.role_changed` (with the previous and new role), `member.removed`.
+  - **Same transaction.** An entry exists exactly when its change was committed.
+  - **Actor.** The actor comes from the request JWT. Worker and service-role changes are marked `source: system`. Deletions caused by removing a workspace or a user are marked `via_cascade`.
+  - **Append-only.** A trigger rejects updates for every role, including the owner. Deletes are allowed only as part of an organization cascade. `UPDATE`, `DELETE`, and `TRUNCATE` are revoked from API roles, including `service_role`.
 - **Authorization in the API.** Roles are checked before mutations, the organization is derived from the workspace (never taken from the client), every input is validated with Zod, and errors are mapped to safe messages. Mutations with a foreign `Origin` header are rejected.
 - **Uploads.** Extension and size are checked, the content must match its type, file names are sanitized, files go to a private bucket with Storage RLS by path, and downloads use short-lived signed URLs.
 - **Secrets.** The service role key, database URL, and LLM key exist only in the server and worker environments. The settings page shows non-secret configuration only.
 - **Headers.** `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, a strict referrer policy, and a restrictive permissions policy.
-- **Verification.** 108 pgTAP assertions cover tenant isolation, approvals, cancellation, privileges, and spoofing attempts. The Playwright suite checks that another organization gets "not found" for runs and workspaces, and 404 or an empty list from the API.
+- **Verification.** 132 pgTAP assertions cover tenant isolation, approvals, cancellation, privileges, audit triggers, and spoofing attempts. The Playwright suite checks that another organization gets "not found" for runs and workspaces, and 404 or an empty list from the API.
 
 ## Background worker
 
@@ -417,7 +425,7 @@ Seeded runs have a **Seeded demo** badge, and demo-provider output has a **Demo*
 - Document ingestion with source locations.
 - Vector and keyword search isolation between organizations.
 
-**Database tests**: tenant isolation, approvals, the engine queue, retrieval, observability, and security hardening.
+**Database tests**: tenant isolation, approvals, the engine queue, retrieval, observability, security hardening, and audit triggers.
 
 **End-to-end tests** cover the 12 scenarios from the specification:
 
