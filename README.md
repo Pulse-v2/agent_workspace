@@ -283,6 +283,7 @@ erDiagram
     - Members: `member.added`, `member.role_changed` (with the previous and new role), `member.removed`.
   - **Same transaction.** An entry exists exactly when its change was committed.
   - **Actor.** The actor comes from the request JWT. Worker and service-role changes are marked `source: system`. Deletions caused by removing a workspace or a user are marked `via_cascade`.
+  - **Audit log page.** Admins browse the log at `/audit`, filtered by category. Other roles do not see the page in the navigation, and RLS returns them no entries.
   - **Append-only.** A trigger rejects updates for every role, including the owner. Deletes are allowed only as part of an organization cascade. `UPDATE`, `DELETE`, and `TRUNCATE` are revoked from API roles, including `service_role`.
 - **Authorization in the API.** Roles are checked before mutations, the organization is derived from the workspace (never taken from the client), every input is validated with Zod, and errors are mapped to safe messages. Mutations with a foreign `Origin` header are rejected.
 - **Uploads.** Extension and size are checked, the content must match its type, file names are sanitized, files go to a private bucket with Storage RLS by path, and downloads use short-lived signed URLs.

@@ -2,7 +2,7 @@
 
 import {
   BarChart3, BookOpenText, Check, ChevronsUpDown, Command, FileText, FolderKanban, LayoutDashboard, LogOut, Menu, Plus,
-  Settings, ShieldCheck, Workflow,
+  ScrollText, Settings, ShieldCheck, Workflow,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -35,6 +35,7 @@ const navigation = [
   { label: "Approvals", href: "/approvals", icon: ShieldCheck },
   { label: "Reports", href: "/artifacts", icon: FileText },
   { label: "Usage", href: "/usage", icon: BarChart3 },
+  { label: "Audit log", href: "/audit", icon: ScrollText, adminOnly: true },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -111,7 +112,7 @@ function SidebarContent({ organizations, organization, workspaces, userEmail, pe
       </div>
 
       <nav className="space-y-0.5 px-3 pt-4" aria-label="Main navigation">
-        {navigation.map(({ label, href, icon: Icon }) => (
+        {navigation.filter((item) => !("adminOnly" in item) || organization.role === "admin").map(({ label, href, icon: Icon }) => (
           <Link key={href} href={href} onClick={onNavigate} aria-current={isActive(href) ? "page" : undefined}
             className={cn("flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors", isActive(href) ? "bg-secondary font-medium text-secondary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
             <Icon className="size-4" />{label}
