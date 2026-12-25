@@ -6,6 +6,16 @@ type Params = { params: Promise<{ id: string }> };
 const SIGNED_URL_TTL_SECONDS = 60;
 
 /**
+ * Adds the file name to a signed URL. The `download` option of createSignedUrl
+ * percent-encodes the name twice, so non-ASCII names would be saved as "%D0%97...".
+ */
+function downloadUrl(signedUrl: string, fileName: string) {
+  const url = new URL(signedUrl);
+  url.searchParams.set("download", fileName);
+  return url.toString();
+}
+
+/**
  * GET /api/documents/[id] — document details, index stats, and a short-lived
  * signed download URL. The signed URL is created with the user's session, so
  * Storage RLS must also allow the read.
@@ -21,7 +31,7 @@ export const GET = withAuth(async ({ supabase }, _request: Request, { params }: 
   const [chunks, rows, signed] = await Promise.all([
     supabase.from("document_chunks").select("id", { count: "exact", head: true }).eq("document_id", id),
     supabase.from("document_rows").select("id", { count: "exact", head: true }).eq("document_id", id),
-    supabase.storage.from("workspace-documents").createSignedUrl(document.storage_path, SIGNED_URL_TTL_SECONDS, { download: document.file_name }),
+    supabase.storage.from("workspace-documents").createSignedUrl(document.storage_path, SIGNED_URL_TTL_SECONDS),
   ]);
   // storage_path is internal; downloads go through the signed URL.
   return ok({
@@ -31,7 +41,7 @@ export const GET = withAuth(async ({ supabase }, _request: Request, { params }: 
     processing_error: document.processing_error, embedding_status: document.embedding_status, created_at: document.created_at,
     chunk_count: chunks.count ?? 0,
     row_count: rows.count ?? 0,
-    download_url: signed.data?.signedUrl ?? null,
+    download_url: signed.data ? downloadUrl(signed.data.signedUrl, document.file_name) : null,
     download_url_expires_in: signed.data ? SIGNED_URL_TTL_SECONDS : null,
   });
 });
