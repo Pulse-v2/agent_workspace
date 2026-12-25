@@ -1,0 +1,77 @@
+# Agent workflow log
+
+How Claude Code is set up for this repository and what happened when it was used. Facts only: each entry says what was delegated, what the guardrails caught, what they missed, and what a human had to fix. Entries are added as work happens.
+
+## Setup (branch `chore/claude-code-setup`)
+
+| Piece | Files | Purpose |
+| --- | --- | --- |
+| Project rules | `CLAUDE.md` | Monorepo layout, verification commands, security, engine, migration and test rules. |
+| Hooks | `.claude/settings.json`, `.claude/hooks/*.mjs` | Block edits of migrations already on `main` and of generated DB types; block `supabase db push`, `supabase link`, `fly deploy`, pushes to `main` and force pushes; lint and run related tests after edits; typecheck and unit tests on stop; refuse to stop when a migration has no pgTAP change. |
+| Hook tests | `.claude/hooks/hooks.test.mjs` | 41 `node:test` cases that feed JSON on stdin and check exit code and message. Run with `node --test .claude/hooks/hooks.test.mjs`. |
+| Subagents | `.claude/agents/rls-reviewer.md`, `engine-reviewer.md`, `test-writer.md` | Two read-only reviewers (database/API security, worker engine) and a test writer that works in its own worktree and may only touch test files. |
+| Skills | `.claude/skills/new-migration`, `.claude/skills/add-agent-tool` | Step-by-step procedures that end with a reviewer pass. |
+| Permissions | `.claude/settings.json` | Reading `.env`, `.env.local` and `apps/web/.env.local` is denied. |
+
+## Log
+
+### 2026-12-25: CLAUDE.md
+
+- **Delegated:** writing `CLAUDE.md` from the code, under 150 lines.
+- **How it was checked:** every rule was traced to code before it went in (for example `withAuth` and the same-origin check in `apps/web/src/lib/api/http.ts`, `EXECUTING_ROLES` in `execute-run.ts`, the SIGTERM release path, `can_approve_agent_run`). Result: 120 lines.
+
+### 2026-12-25: Hooks
+
+- **Delegated:** hook design and code, after reading the current Claude Code hooks documentation.
+- **Documentation check:** the docs showed that blocking is exit code 2 with the reason on stderr, that `timeout` is in seconds, that exec form (`command` + `args` with `${CLAUDE_PROJECT_DIR}`) avoids shell differences on Windows, and that `MultiEdit` is not a documented tool name. The matchers still include it, since it does no harm.
+- **Problems found while testing, all in test code:**
+  - The first manual check of the file guard returned exit 0 for every path. The cause was the test, not the hook: Git Bash passed `/c/...` paths that Node on Windows reads as `C:\c\...`. Rerunning with real Windows paths gave the expected blocks.
+  - The first run of the hook test suite was 40/41. The failure was a bug in the test helper, which created a `main` branch in the repository that was meant to have none. After the fix: 41/41.
+- **Not covered:** the file guard only sees file-edit tools. A migration changed through `sed` in a shell command is not blocked.
+- **Status:** the hooks had not yet been active in a live session when this entry was written; they load after a restart and review in `/hooks`.
+
+### 2026-12-25: Subagents, first review of `main`
+
+- **Delegated:** both reviewers ran in parallel over the current `main` code.
+- **How they ran:** custom subagent types only load after a restart, so in this session each reviewer ran as a general-purpose agent told to follow its `.claude/agents/*.md` file and to use read-only tools.
+- **Verification:** every finding was checked against the code by the main agent before being reported. The local Supabase stack was not running, so database findings were confirmed by reading the migrations, not by running SQL.
+
+**engine-reviewer:** 8 findings and 3 unconfirmed items.
+
+| # | Severity | Finding | Verified |
+| --- | --- | --- | --- |
+| 1 | high | A failed heartbeat is only logged; `checkpoint()` checks cancellation, not the lease; `finishAgentRun` updates the run without checking `locked_by`. If a worker loses its database connection for longer than the lease, a second worker can run the same run concurrently. | Confirmed in code (needs a long DB outage to trigger). |
+| 2 | medium | `cancel_agent_run` does not cancel `approved` steps; `startApprovedStep` does not check the run status; no checkpoint runs before an approved tool executes. A cancel right after resume can still save the report. | Confirmed in code. |
+| 3 | medium | The query embedding in `search_documents` is not counted in run cost and runs without the limit check. | Confirmed in code. |
+| 4 | medium | `runContextSchema` uses `.catch({})`, so a malformed `context.document_ids` (inserted directly through PostgREST) widens the document scope to the whole workspace. Tenant isolation still holds. | Confirmed in code. |
+| 5 | low | On a final, non-retried failure, `failInterruptedSteps` resets a running approved step to `approved` on a failed run. | Confirmed in code. |
+| 6 | low | `MAX_AGENT_DURATION_MS` applies per attempt. | Confirmed, but already listed in README "Known limitations". |
+| 7 | low | No engine tests for lease loss or heartbeat errors (the fake always returns `true`). | Confirmed. |
+| 8 | low | A citation quote can be one character long and still pass the verbatim check. | Confirmed. |
+
+**rls-reviewer:** 6 findings and 3 unconfirmed items, no critical ones.
+
+| # | Severity | Finding | Verified |
+| --- | --- | --- | --- |
+| 1 | medium | `grant update (role) on organization_members` has no effect, because API roles keep Supabase's default table-level privileges (the repo's own comments in later migrations say so). An admin can change `user_id` or `organization_id` of a membership row, and the audit trigger (`update of role`) records nothing. | Confirmed in code. |
+| 2 | medium | Default table-level privileges stay on every public table; only RLS stands between API roles and writes to worker-owned tables. Defence in depth gap. | Confirmed in code. |
+| 3 | low | The artifact UPDATE policy does not re-check `run_id` (the INSERT policy does), so an owner can attach an artifact to a run they cannot read. | Confirmed in code. |
+| 4 | low | `artifacts.source_step_id` references steps by `id` only, not by a composite tenant key. | Confirmed in code. |
+| 5 | low (functional) | Deleting a user who authored audit entries fails: the `on delete set null` foreign key updates `audit_logs`, and the append-only trigger rejects every update. | Confirmed in code, not reproduced. **This bug came from the audit-trigger work done by the agent in PR #8; its pgTAP tests only deleted a user without authored entries.** |
+| 6 | low | Three handlers map database errors inline instead of through `fromPostgrestError`. | Confirmed. |
+
+Of the rls-reviewer's unconfirmed items, one was confirmed by the main agent. The original `documents` check `storage_path = org/ws/id/ || file_name` was never dropped, while the upload route stores `storageKeyName(fileName)`, which replaces spaces and non-ASCII characters with `_`. So uploading a file with a space or Cyrillic letters in its name should fail with a constraint error. Confirmed in code, not reproduced.
+
+The other two unconfirmed items are product questions, not code defects: viewers can see artifacts of runs hidden from them, and admins can add any existing user to their organization without consent.
+
+- **Missed by the guardrails:** the audit-trigger bug (rls #5) shipped in PR #8 despite pgTAP tests and CI. The tests covered the cascade paths that were thought of, not user deletion with authored entries.
+- **Fixed by a human:** nothing yet. No findings have been fixed; they are listed for triage.
+
+### 2026-12-25: Skills
+
+- **Delegated:** writing `new-migration` and `add-agent-tool`.
+- **Caught by self-check:** the first draft of `new-migration` gave `has_org_role` a `public.organization_role[]` argument. Checking against the migrations showed it takes `text[]`, and that `has_workspace_role` also takes `organization_id`. Both were fixed before review.
+
+### 2026-12-25: Pre-commit scan
+
+- **Caught:** a scan of the new files for keys, tokens and personal paths found the real Fly machine id in a hook test fixture. It was replaced with a made-up id; the tests still pass 41/41.
