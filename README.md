@@ -121,7 +121,7 @@ packages/
   shared/    Types and constants shared by web and worker (roles, statuses, event types)
 supabase/
   migrations/   Schema, RLS, SQL functions, realtime publication
-  tests/        pgTAP tests (tenant isolation, approvals, engine, security, observability, audit)
+  tests/        pgTAP tests (tenant isolation, approvals, engine, security, observability, audit, member roles)
 tests/
   e2e/          Playwright specs
   fixtures/     Demo documents and dataset
@@ -276,6 +276,12 @@ erDiagram
   - `TRUNCATE`, `TRIGGER`, and `REFERENCES` are revoked from API roles. Supabase grants them by default, and `TRUNCATE` bypasses RLS.
   - Client inserts cannot set worker-owned columns (status, model, tokens, cost, retries, errors, document processing state). A `BEFORE INSERT` trigger resets them.
   - A document's `storage_path` must sit under its own organization, workspace, and document ID. Without this, a member could insert a row pointing at another tenant's file and have the worker index it.
+- **Member roles.** Admins change other members' roles on the settings page (`PATCH /api/organization-members/[id]`).
+  - API roles can update only the `role` column of `organization_members`. Supabase grants table-level privileges by default, so the table grant is revoked and only the column grant remains.
+  - RLS lets an admin change memberships of their own organization, never their own row.
+  - A trigger locks the organization row and rejects removing the last admin, also when two admins demote each other at the same time. Deleting the organization or the user account still removes the membership.
+  - Member emails come from `list_organization_members()`, a `SECURITY DEFINER` function that answers only admins of that organization.
+  - Every change is recorded as `member.role_changed` by the audit trigger.
 - **Audit log.** Two kinds of entries go into `audit_logs`:
   - **Explicit actions.** Organization creation, run cancellation, approval decisions, and saved reports are written by the function or worker step that performs them.
   - **Trigger entries.** Document and membership changes are recorded by `AFTER ROW` triggers, because they arrive through several paths: PostgREST, the worker, and SQL functions.
@@ -289,7 +295,7 @@ erDiagram
 - **Uploads.** Extension and size are checked, the content must match its type, file names are sanitized, files go to a private bucket with Storage RLS by path, and downloads use short-lived signed URLs.
 - **Secrets.** The service role key, database URL, and LLM key exist only in the server and worker environments. The settings page shows non-secret configuration only.
 - **Headers.** `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, a strict referrer policy, and a restrictive permissions policy.
-- **Verification.** 132 pgTAP assertions cover tenant isolation, approvals, cancellation, privileges, audit triggers, and spoofing attempts. The Playwright suite checks that another organization gets "not found" for runs and workspaces, and 404 or an empty list from the API.
+- **Verification.** 155 pgTAP assertions cover tenant isolation, approvals, cancellation, privileges, audit triggers, member role changes, and spoofing attempts. The Playwright suite checks that another organization gets "not found" for runs and workspaces, and 404 or an empty list from the API.
 
 ## Background worker
 
@@ -529,7 +535,7 @@ Responses use `{ data, meta? }` or `{ error: { code, message, details? } }`. All
 
 ## Known limitations
 
-- **Organization management.** There are no member invitations, role management screens, or organization renaming. The settings page is read-only.
+- **Organization management.** Admins can change the roles of other members on the settings page, but there are no member invitations, member removal from the UI, or organization renaming.
 - **Approvals.** A member can decide only on runs they created; there is no separate approver role.
 - **Realtime.** Delivery is not guaranteed. The UI compensates by resyncing, so a lost *final* event can delay a run page by up to 30 s.
 - **Status codes of pages.** Pages stream, so "not found" pages (including access denied) render with HTTP 200 after the shell has been sent. The API returns proper 401, 403, and 404 codes.

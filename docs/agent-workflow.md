@@ -75,3 +75,35 @@ The other two unconfirmed items are product questions, not code defects: viewers
 ### 2026-12-25: Pre-commit scan
 
 - **Caught:** a scan of the new files for keys, tokens and personal paths found the real Fly machine id in a hook test fixture. It was replaced with a made-up id; the tests still pass 41/41.
+
+### 2026-12-25: Task A, admin role management (branch `feat/admin-role-management`)
+
+- **Chosen from:** the README "Known limitations" entry on organization management, plus rls #1 from the review above.
+- **Delegated:** the whole task to the main agent, following the `new-migration` skill:
+  - migration `202612250001_member_role_management.sql`;
+  - pgTAP test `member_roles.test.sql`;
+  - `PATCH /api/organization-members/[id]` with Zod validation;
+  - a members card with a role select on the settings page;
+  - README updates.
+- **What the migration does:**
+  - revokes the table-level `UPDATE` so that only `update (role)` remains, which fixes rls #1;
+  - adds `list_organization_members()`, an admin-only `SECURITY DEFINER` function that returns members with their emails.
+- **Hooks:** they were not active in this session (they load after a restart), so they caught nothing here. The Stop-hook rule "migration needs a pgTAP change" was followed by hand.
+- **Checked by running:**
+  - `pnpm db:test` on the local stack, `pnpm db:types`, typecheck, lint, and unit tests;
+  - a browser pass on `next dev` as the demo admin. Changing a viewer to member and back wrote the database and two `member.role_changed` audit entries;
+  - direct API calls: own role 403, a member of another organization 404, unknown role 400, malformed id 400, an extra `user_id` field ignored.
+- **rls-reviewer** (run as a general-purpose agent following `.claude/agents/rls-reviewer.md`, read-only) found no critical or high issues. It reported four findings; all were checked against the code and confirmed:
+
+| # | Severity | Finding | Outcome |
+| --- | --- | --- | --- |
+| 1 | medium | The migration comment claimed an organization always keeps an admin. Two admins demoting each other at the same moment both pass the RLS check against their own snapshot, which leaves zero admins. | Fixed. A `BEFORE UPDATE OF role OR DELETE` trigger, `private.keep_one_admin()`, locks the organization row and rejects removing the last admin (55000, mapped to 409 in the route). Organization and user-account deletions still cascade. Reproduced the race with two concurrent `psql` sessions: the second session waited for the lock, then failed. |
+| 2 | low | The pgTAP section "a member cannot manage roles" actually ran as a viewer, because the member had been demoted earlier in the same test. | Fixed. The test keeps one real member and checks self-promotion, peer promotion and listing for that member. |
+| 3 | low | Missing tests: the execute privilege on the function, one admin demoting another, and update privileges on columns other than `user_id`/`organization_id`. | Fixed. Assertions were added, including one over every column in `information_schema.columns`. |
+| 4 | low | `auth.users.email` is nullable, but the generated type says `string`. | Fixed. The UI shows `User <id prefix>` when there is no email; unit test added. |
+
+- **Red check:** with the new trigger disabled, the role test fails exactly its two last-admin assertions (21 of 23 pass). With it enabled, the full pgTAP suite passes: 155 assertions in 8 files.
+- **Missed by the main agent, caught by the reviewer:** the concurrent-demotion hole (#1) and the mislabeled test section (#2). The first version of the test passed 16/16 with both problems in place.
+- **Unconfirmed reviewer item, left out of this task:** if default table grants make column grants ineffective, the column-limited `INSERT` grants on `documents` and `agent_runs` may be ineffective too. Worker-owned columns are still reset by `private.enforce_client_insert_defaults()`. This needs a `has_column_privilege` check and its own task.
+- **Not done:** no Playwright e2e test for role changes. The cloud database has not been migrated; that waits for the user's confirmation.
+- **Fixed by a human:** nothing.

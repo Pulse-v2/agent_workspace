@@ -278,6 +278,11 @@ isOneToOne: false
 "has_workspace_role":
 { Args: { "p_organization_id": string,"p_roles": (string)[],"p_workspace_id": string }; Returns: boolean
                            },
+"list_organization_members":
+{ Args: { "p_organization_id": string }; Returns: {
+              "created_at": string,"email": string,"member_id": string,"role": string,"user_id": string
+            }[]
+                           },
 "match_document_chunks":
 { Args: { "p_embedding": string,"p_match_count"?: number,"p_match_threshold"?: number,"p_organization_id": string,"p_workspace_id": string }; Returns: {
               "chunk_id": string,"content": string,"document_id": string,"file_name": string,"metadata": Json,"similarity": number
