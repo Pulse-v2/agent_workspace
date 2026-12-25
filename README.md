@@ -275,7 +275,7 @@ erDiagram
   - Cancellation and approval decisions are possible only through `SECURITY DEFINER` functions with a fixed `search_path` and explicit checks. Direct updates of runs and steps are revoked for API roles.
   - `TRUNCATE`, `TRIGGER`, and `REFERENCES` are revoked from API roles. Supabase grants them by default, and `TRUNCATE` bypasses RLS.
   - Client inserts cannot set worker-owned columns (status, model, tokens, cost, retries, errors, document processing state). A `BEFORE INSERT` trigger resets them.
-  - A document's `storage_path` must sit under its own organization, workspace, and document ID. Without this, a member could insert a row pointing at another tenant's file and have the worker index it.
+  - A document's `storage_path` must be its own organization, workspace, and document ID followed by one plain file name. Without this, a member could insert a row pointing at another tenant's file, or with an encoded `..` at another URL of the Supabase host, and have the worker index it with the service role key.
 - **Member roles.** Admins change other members' roles on the settings page (`PATCH /api/organization-members/[id]`).
   - API roles can update only the `role` column of `organization_members`. Supabase grants table-level privileges by default, so the table grant is revoked and only the column grant remains.
   - RLS lets an admin change memberships of their own organization, never their own row.
@@ -295,7 +295,7 @@ erDiagram
 - **Uploads.** Extension and size are checked, the content must match its type, file names are sanitized, files go to a private bucket with Storage RLS by path, and downloads use short-lived signed URLs.
 - **Secrets.** The service role key, database URL, and LLM key exist only in the server and worker environments. The settings page shows non-secret configuration only.
 - **Headers.** `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, a strict referrer policy, and a restrictive permissions policy.
-- **Verification.** 155 pgTAP assertions cover tenant isolation, approvals, cancellation, privileges, audit triggers, member role changes, and spoofing attempts. The Playwright suite checks that another organization gets "not found" for runs and workspaces, and 404 or an empty list from the API.
+- **Verification.** 172 pgTAP assertions cover tenant isolation, approvals, cancellation, privileges, audit triggers, member role changes, document file names, and spoofing attempts. The Playwright suite checks that another organization gets "not found" for runs and workspaces, and 404 or an empty list from the API.
 
 ## Background worker
 
