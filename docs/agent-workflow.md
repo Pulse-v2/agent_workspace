@@ -135,7 +135,8 @@ The other two unconfirmed items are product questions, not code defects: viewers
 
 - **Missed by the guardrails:** finding 1 passed the earlier security review, the earlier rls-reviewer run, pgTAP and CI.
 - **Cloud, after the user's go-ahead:** the project was paused and was restored. A read-only check of its 3 documents found none breaking the new rule, no pending document jobs and no logged deletions. Deletions before 2026-12-08 were not audited, so this does not rule out earlier use. Migrations `202612250002` and `202612250003` were then applied and their recorded versions matched to the file names.
-- **Not done:** migration `202612250001` (member roles) is not applied to the cloud yet. The worker does not validate the path itself.
+- Migration `202612250001` (member roles) was applied to the cloud afterwards, with the user's confirmation; its recorded version matches the file name.
+- **Not done:** the worker does not validate the path itself.
 
 #### Which hooks actually fired
 
@@ -150,4 +151,4 @@ Not fired on real violations: none of the blocks above stopped a real mistake. T
 
 ## Human review
 
-I picked both tasks: admin role management, then uploads of names with spaces and Cyrillic. I approved the commits, the push and the two pull requests, and merged #10 and #11. #11 went into `chore/claude-code-setup` after that branch was already in `main`, so role management still has to reach `main`. I put the eval harness off. I then approved checking the cloud database and applying the two upload migrations to it.
+I picked both tasks: admin role management, then uploads of names with spaces and Cyrillic. I approved the commits, the push and the two pull requests, and merged #10 and #11. #11 went into `chore/claude-code-setup` after that branch was already in `main`, so role management still has to reach `main`. I put the eval harness off. I then approved checking the cloud database and applying the two upload migrations to it, and later the roles migration.
