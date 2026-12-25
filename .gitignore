@@ -12,3 +12,7 @@ pnpm-debug.log*
 # Playwright
 test-results/
 playwright-report/
+
+# Claude Code local files
+.claude/settings.local.json
+.playwright-mcp/
